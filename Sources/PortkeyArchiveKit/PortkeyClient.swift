@@ -55,18 +55,23 @@ public struct PortkeyClient: Sendable {
         
         let (data, response) = try await URLSession.shared.data(from: url)
         
-        guard let httpResponse = response as? HTTPURLResponse, 
-              (200...299).contains(httpResponse.statusCode) else {
+        guard let httpResponse = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }
         
-        // 1. Check for API-specific error payloads (e.g. "Author not found!")
-        if let apiError = try? JSONDecoder().decode(PortkeyErrorResponse.self, from: data), 
+        if let apiError = try? JSONDecoder().decode(PortkeyErrorResponse.self, from: data),
            apiError.result == "error" {
             throw apiError
         }
         
-        // 2. Decode successful payload
+        if !(200...299).contains(httpResponse.statusCode) {
+            let statusText = HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
+            throw PortkeyErrorResponse(
+                result: "error",
+                errorMessage: "Server Error \(httpResponse.statusCode): \(statusText.capitalized)"
+            )
+        }
+        
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         return try decoder.decode(T.self, from: data)

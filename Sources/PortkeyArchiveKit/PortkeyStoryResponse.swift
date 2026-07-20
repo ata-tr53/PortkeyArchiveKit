@@ -22,9 +22,14 @@ public struct PortkeyAuthorResponse: Codable, Sendable {
 
 public struct PortkeyErrorResponse: Codable, Error, LocalizedError, Sendable {
     public let result: String
-    public let error: String
+    public let errorMessage: String
     
-    public var errorDescription: String? { error }
+    enum CodingKeys: String, CodingKey {
+        case result
+        case errorMessage = "error"
+    }
+    
+    public var errorDescription: String? { errorMessage }
 }
 
 // MARK: - Core Entities
