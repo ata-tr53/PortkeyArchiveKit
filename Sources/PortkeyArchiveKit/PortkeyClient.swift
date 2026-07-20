@@ -10,8 +10,16 @@ import Foundation
 
 public struct PortkeyClient: Sendable {
     private let baseURL = "https://portkey-archive.org/api/v1"
+    private let session: URLSession
+    private let userAgent: String
     
-    public init() {}
+    public init(
+        session: URLSession = .shared,
+        userAgent: String = "PortkeyKit/1.0 (Compatible; iOS/macOS)"
+    ) {
+        self.session = session
+        self.userAgent = userAgent
+    }
 
     // MARK: - Public Endpoints
     
@@ -42,38 +50,82 @@ public struct PortkeyClient: Sendable {
         Dictionary(uniqueKeysWithValues: fetchedChapters.map { ($0.number, $0.title) })
     }
     
-    public func transformChapters(from fetchedChapters: [PortkeyChapter]) -> [PortkeyArchiveChapter] {
-        fetchedChapters.map { PortkeyArchiveChapter(index: $0.number, title: $0.title, contentHTML: $0.text) }
-    }
-    
     // MARK: - Private Networking
     
-    private func performRequest<T: Codable>(endpoint: String) async throws -> T {
-        guard let url = URL(string: "\(baseURL)\(endpoint)") else {
-            throw URLError(.badURL)
+    private func performRequest<T: Codable>(endpoint: String, maxRetries: Int = 3) async throws -> T {
+        var attempt = 0
+        
+        while true {
+            attempt += 1
+            
+            do {
+                // 1. Pass through the global rate limiter BEFORE making the request
+                try await PortkeyRateLimiter.shared.waitIfNeeded()
+                
+                guard let url = URL(string: "\(baseURL)\(endpoint)") else {
+                    throw URLError(.badURL)
+                }
+                
+                var request = URLRequest(url: url)
+                request.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                
+                let (data, response) = try await session.data(for: request)
+                
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    throw URLError(.badServerResponse)
+                }
+                
+                if let apiError = try? JSONDecoder().decode(PortkeyErrorResponse.self, from: data),
+                   apiError.result == "error" {
+                    throw apiError
+                }
+                
+                if !(200...299).contains(httpResponse.statusCode) {
+                    let statusText = HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
+                    throw PortkeyErrorResponse(
+                        result: "error",
+                        errorMessage: "Server Error \(httpResponse.statusCode): \(statusText.capitalized)"
+                    )
+                }
+                
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .secondsSince1970
+                return try decoder.decode(T.self, from: data)
+                
+            } catch {
+                if shouldRetry(for: error, currentAttempt: attempt, maxRetries: maxRetries) {
+                    let backoffDelay = UInt64(attempt) * 1_000_000_000
+                    try await Task.sleep(nanoseconds: backoffDelay)
+                    continue
+                } else {
+                    throw error
+                }
+            }
+        }
+    }
+    
+    // MARK: - Retry Logic
+    
+    private func shouldRetry(for error: Error, currentAttempt: Int, maxRetries: Int) -> Bool {
+        guard currentAttempt < maxRetries else { return false }
+        
+        // If it's a PortkeyErrorResponse, ONLY retry if it's a Server Error (like a 500)
+        // Do NOT retry logical errors like "Author not found!"
+        if let portkeyError = error as? PortkeyErrorResponse {
+            return portkeyError.errorMessage.contains("Server Error")
         }
         
-        let (data, response) = try await URLSession.shared.data(from: url)
-        
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
+        // Retry on general networking errors (timeouts, dropped connections)
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .notConnectedToInternet, .timedOut, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost:
+                return true
+            default:
+                return false
+            }
         }
         
-        if let apiError = try? JSONDecoder().decode(PortkeyErrorResponse.self, from: data),
-           apiError.result == "error" {
-            throw apiError
-        }
-        
-        if !(200...299).contains(httpResponse.statusCode) {
-            let statusText = HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
-            throw PortkeyErrorResponse(
-                result: "error",
-                errorMessage: "Server Error \(httpResponse.statusCode): \(statusText.capitalized)"
-            )
-        }
-        
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        return try decoder.decode(T.self, from: data)
+        return false
     }
 }

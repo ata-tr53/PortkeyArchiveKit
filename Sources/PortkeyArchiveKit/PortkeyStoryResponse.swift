@@ -48,11 +48,13 @@ public struct PortkeyFanFiction: Codable, Sendable {
     public let wordCount: Int?
     public let publishDate: Date?
     public let updateDate: Date?
-    public let rating: String?
-    public let genres: [String]?
-    public let pairing: String?
-    public let canon: String?
-    public let status: String
+    
+    public let rating: PortkeyRating?
+    public let genres: [PortkeyGenre]?
+    public let pairing: PortkeyPairing?
+    public let canon: PortkeyCanon?
+    public let status: PortkeyStatus
+    
     public let summary: String?
     public let formats: PortkeyFormats
     public let chapters: [PortkeyChapter]?
@@ -107,15 +109,44 @@ public struct PortkeyFormats: Codable, Sendable {
     public let mobi: String
 }
 
-public struct PortkeyArchiveChapter: Identifiable, Sendable {
-    public let id = UUID()
-    public let index: Int
-    public let title: String
-    public let contentHTML: String
-    
-    public init(index: Int, title: String, contentHTML: String) {
-        self.index = index
-        self.title = title
-        self.contentHTML = contentHTML
-    }
+
+// MARK: - Portkey Archive Enums
+
+public enum PortkeyStatus: String, Codable, Sendable, CaseIterable {
+    case completed = "completed"
+    case inProgress = "in_progress"
+    case paused = "paused"
+}
+
+public enum PortkeyRating: String, Codable, Sendable, CaseIterable {
+    case g = "G"
+    case pg = "PG"
+    case pg13 = "PG13"
+    case r = "R"
+    case nc17 = "NC17"
+}
+
+public enum PortkeyPairing: String, Codable, Sendable, CaseIterable {
+    case harmony = "Harry & Hermione"
+    case dracoGinny = "Draco & Ginny"
+    case jily = "Lily & James"
+    case ronLuna = "Ron & Luna"
+}
+
+public enum PortkeyCanon: String, Codable, Sendable, CaseIterable {
+    case books1to4 = "Books 1 - 4"
+    case books1to5 = "Books 1 - 5"
+    case books1to6 = "Books 1 - 6"
+    case books1to7 = "Books 1 - 7"
+}
+
+public enum PortkeyGenre: String, Codable, Sendable, CaseIterable {
+    case romance = "Romance"
+    case angst = "Angst"
+    case drama = "Drama"
+    case humor = "Humor"
+    case actionAdventure = "Action & Adventure"
+    case mystery = "Mystery"
+    case suspense = "Suspense"
+    case horror = "Horror"
 }
