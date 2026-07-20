@@ -51,7 +51,7 @@ final class PortkeyClientIntegrationTests: XCTestCase {
         
         XCTAssertEqual(response.result, "success")
         XCTAssertEqual(response.story.title, "Out of the Shadows and Into the Night")
-        XCTAssertEqual(response.story.status, "paused")
+        XCTAssertEqual(response.story.status, PortkeyStatus.paused)
         XCTAssertNil(response.story.chapters, "The /meta endpoint should not return chapters.")
     }
     
