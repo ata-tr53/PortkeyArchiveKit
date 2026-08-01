@@ -128,4 +128,11 @@ public struct PortkeyClient: Sendable {
         
         return false
     }
+    
+    static func isPortkeyArchive(url: URL) -> Bool {
+        if let host = url.host?.lowercased() {
+            return host == "portkey-archive.org" || host.hasSuffix(".portkey-archive.org")
+        }
+        return url.absoluteString.contains("portkey-archive.org")
+    }
 }
