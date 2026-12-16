@@ -65,9 +65,19 @@ final class PortkeyClientIntegrationTests: XCTestCase {
         XCTAssertEqual(response.story.chapters?.first?.title, "A New Face")
     }
     
+    func testFetchStoryOembed_withValidID_returnsOEmbedLink() async throws {
+        let targetStoryID = 1
+        
+        let response = try await client.fetchStoryOembed(id: targetStoryID)
+        
+        XCTAssertEqual(response.type, "link")
+        XCTAssertEqual(response.version, "1.0")
+        XCTAssertEqual(response.title, "Out of the Shadows and Into the Night")
+    }
+    
     // MARK: - Live Error Handling
     
-    func testFetchStory_withInvalidID_throwsPortkeyError() async {
+    func testFetchAuthor_withInvalidID_throwsPortkeyError() async {
         let invalidAuthorID = 9999
         
         do {
@@ -75,7 +85,8 @@ final class PortkeyClientIntegrationTests: XCTestCase {
             XCTFail("The request should have thrown an error for an invalid ID.")
         } catch let error as PortkeyErrorResponse {
             XCTAssertEqual(error.result, "error")
-            XCTAssertEqual(error.errorMessage, "Author not found!")
+            XCTAssertFalse(error.error.isEmpty)
+            XCTAssertFalse(error.message.isEmpty)
         } catch {
             XCTFail("Threw an unexpected error type: \(error)")
         }

@@ -20,16 +20,36 @@ public struct PortkeyAuthorResponse: Codable, Sendable {
     public let author: PortkeyAuthorDetail
 }
 
-public struct PortkeyErrorResponse: Codable, Error, LocalizedError, Sendable {
-    public let result: String
-    public let errorMessage: String
-    
+public struct PortkeyOEmbedResponse: Codable, Equatable, Sendable {
+    public let type: String
+    public let version: String
+    public let title: String
+    public let authorName: String
+    public let authorURL: URL
+    public let providerName: String
+    public let providerURL: URL
+
     enum CodingKeys: String, CodingKey {
-        case result
-        case errorMessage = "error"
+        case type, version, title
+        case authorName = "author_name"
+        case authorURL = "author_url"
+        case providerName = "provider_name"
+        case providerURL = "provider_url"
     }
-    
-    public var errorDescription: String? { errorMessage }
+}
+
+public struct PortkeyErrorResponse: Codable, Error, LocalizedError, Equatable, Sendable {
+    public let result: String?
+    public let error: String
+    public let message: String
+
+    public init(result: String? = "error", error: String, message: String) {
+        self.result = result
+        self.error = error
+        self.message = message
+    }
+
+    public var errorDescription: String? { message }
 }
 
 // MARK: - Core Entities
@@ -56,7 +76,8 @@ public struct PortkeyFanFiction: Codable, Sendable {
     public let status: PortkeyStatus
     
     public let summary: String?
-    public let formats: PortkeyFormats
+    public let formats: PortkeyFormats?
+    public let takedownReason: String?
     public let chapters: [PortkeyChapter]?
     
     enum CodingKeys: String, CodingKey {
@@ -65,10 +86,51 @@ public struct PortkeyFanFiction: Codable, Sendable {
         case wordCount = "word_count"
         case publishDate = "publish_date"
         case updateDate = "update_date"
+        case takedownReason = "takedown_reason"
+    }
+    
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        author = try container.decode(PortkeyAuthor.self, forKey: .author)
+        title = try container.decode(String.self, forKey: .title)
+        chapterCount = try container.decodeIfPresent(Int.self, forKey: .chapterCount)
+        wordCount = try container.decodeIfPresent(Int.self, forKey: .wordCount)
+        publishDate = try container.decodeIfPresent(Date.self, forKey: .publishDate)
+        updateDate = try container.decodeIfPresent(Date.self, forKey: .updateDate)
+        rating = try container.decodeIfPresent(PortkeyRating.self, forKey: .rating)
+        
+        if let rawGenres = try container.decodeIfPresent([String].self, forKey: .genres) {
+            genres = rawGenres.compactMap(PortkeyGenre.init(rawValue:))
+        } else {
+            genres = nil
+        }
+        
+        if let rawPairing = try container.decodeIfPresent(String.self, forKey: .pairing) {
+            pairing = PortkeyPairing(rawValue: rawPairing)
+        } else {
+            pairing = nil
+        }
+        
+        if let rawCanon = try container.decodeIfPresent(String.self, forKey: .canon) {
+            canon = PortkeyCanon(rawValue: rawCanon)
+        } else {
+            canon = nil
+        }
+        
+        status = try container.decode(PortkeyStatus.self, forKey: .status)
+        summary = try container.decodeIfPresent(String.self, forKey: .summary)
+        formats = try container.decodeIfPresent(PortkeyFormats.self, forKey: .formats)
+        takedownReason = try container.decodeIfPresent(String.self, forKey: .takedownReason)
+        chapters = try container.decodeIfPresent([PortkeyChapter].self, forKey: .chapters)
     }
     
     public var computedChapterCount: Int {
         chapterCount ?? chapters?.count ?? 0
+    }
+    
+    public var isTakenDown: Bool {
+        takedownReason != nil
     }
 }
 
@@ -79,11 +141,13 @@ public struct PortkeyChapter: Codable, Equatable, Hashable, Identifiable, Sendab
     public let text: String
     public let automatedImport: Int
     public let knownBroken: Int
+    public let textSource: PortkeyTextSource?
 
     enum CodingKeys: String, CodingKey {
         case number, title, text
         case automatedImport = "automated_import"
         case knownBroken = "known_broken"
+        case textSource = "text_source"
     }
 
     public init(from decoder: Decoder) throws {
@@ -93,20 +157,21 @@ public struct PortkeyChapter: Codable, Equatable, Hashable, Identifiable, Sendab
         text = try container.decodeIfPresent(String.self, forKey: .text) ?? "" // Handle optional text defensively
         automatedImport = try container.decodeIfPresent(Int.self, forKey: .automatedImport) ?? 0
         knownBroken = try container.decodeIfPresent(Int.self, forKey: .knownBroken) ?? 0
+        textSource = try container.decodeIfPresent(PortkeyTextSource.self, forKey: .textSource)
         id = UUID()
     }
 }
 
-public struct PortkeyAuthor: Codable, Sendable {
+public struct PortkeyAuthor: Codable, Equatable, Sendable {
     public let id: Int
     public let name: String
 }
 
-public struct PortkeyFormats: Codable, Sendable {
-    public let json: String
-    public let html: String
-    public let epub: String
-    public let mobi: String
+public struct PortkeyFormats: Codable, Equatable, Sendable {
+    public let json: String?
+    public let html: String?
+    public let epub: String?
+    public let text: String?
 }
 
 
@@ -116,6 +181,16 @@ public enum PortkeyStatus: String, Codable, Sendable, CaseIterable {
     case completed = "completed"
     case inProgress = "in_progress"
     case paused = "paused"
+    case abandoned = "abandoned"
+}
+
+public enum PortkeyTextSource: String, Codable, Sendable, CaseIterable {
+    case ownCrawl = "own_crawl"
+    case wayback = "wayback"
+    case legacyRead = "legacy_read"
+    case agreedRead = "agreed_read"
+    case communityDump = "community_dump"
+    case crossPosted = "cross_posted"
 }
 
 public enum PortkeyRating: String, Codable, Sendable, CaseIterable {

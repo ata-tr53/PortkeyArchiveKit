@@ -9,13 +9,13 @@
 import Foundation
 
 public struct PortkeyClient: Sendable {
-    private let baseURL = "https://portkey-archive.org/api/v1"
+    private let baseURL = "https://portkey-archive.org"
     private let session: URLSession
     private let userAgent: String
     
     public init(
         session: URLSession = .shared,
-        userAgent: String = "PortkeyKit/1.0 (Compatible; iOS/macOS)"
+        userAgent: String = "PortkeyKit/2.0 (Compatible; iOS/macOS)"
     ) {
         self.session = session
         self.userAgent = userAgent
@@ -24,15 +24,19 @@ public struct PortkeyClient: Sendable {
     // MARK: - Public Endpoints
     
     public func fetchStory(id: Int) async throws -> PortkeyStoryResponse {
-        try await performRequest(endpoint: "/story/\(id)")
+        try await performRequest(path: "/api/v1/story/\(id)/")
     }
     
     public func fetchStoryMeta(id: Int) async throws -> PortkeyStoryResponse {
-        try await performRequest(endpoint: "/story/\(id)/meta")
+        try await performRequest(path: "/api/v1/story/\(id)/meta/")
     }
     
     public func fetchAuthor(id: Int) async throws -> PortkeyAuthorResponse {
-        try await performRequest(endpoint: "/author/\(id)")
+        try await performRequest(path: "/api/v1/author/\(id)/")
+    }
+    
+    public func fetchStoryOembed(id: Int) async throws -> PortkeyOEmbedResponse {
+        try await performRequest(path: "/oembed/story/\(id)/")
     }
     
     // MARK: - Helpers
@@ -52,17 +56,17 @@ public struct PortkeyClient: Sendable {
     
     // MARK: - Private Networking
     
-    private func performRequest<T: Codable>(endpoint: String, maxRetries: Int = 3) async throws -> T {
+    private func performRequest<T: Codable>(path: String, maxRetries: Int = 3) async throws -> T {
         var attempt = 0
         
         while true {
             attempt += 1
             
             do {
-                // 1. Pass through the global rate limiter BEFORE making the request
+                // Pass through the global rate limiter BEFORE making the request
                 try await PortkeyRateLimiter.shared.waitIfNeeded()
                 
-                guard let url = URL(string: "\(baseURL)\(endpoint)") else {
+                guard let url = URL(string: "\(baseURL)\(path)") else {
                     throw URLError(.badURL)
                 }
                 
@@ -76,16 +80,19 @@ public struct PortkeyClient: Sendable {
                     throw URLError(.badServerResponse)
                 }
                 
+                let isSuccessStatus = (200...299).contains(httpResponse.statusCode)
+                
                 if let apiError = try? JSONDecoder().decode(PortkeyErrorResponse.self, from: data),
-                   apiError.result == "error" {
+                   apiError.result == "error" || !isSuccessStatus {
                     throw apiError
                 }
                 
-                if !(200...299).contains(httpResponse.statusCode) {
+                if !isSuccessStatus {
                     let statusText = HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
                     throw PortkeyErrorResponse(
                         result: "error",
-                        errorMessage: "Server Error \(httpResponse.statusCode): \(statusText.capitalized)"
+                        error: "HTTP_\(httpResponse.statusCode)",
+                        message: "Server Error \(httpResponse.statusCode): \(statusText.capitalized)"
                     )
                 }
                 
@@ -110,10 +117,9 @@ public struct PortkeyClient: Sendable {
     private func shouldRetry(for error: Error, currentAttempt: Int, maxRetries: Int) -> Bool {
         guard currentAttempt < maxRetries else { return false }
         
-        // If it's a PortkeyErrorResponse, ONLY retry if it's a Server Error (like a 500)
-        // Do NOT retry logical errors like "Author not found!"
+        // Only retry 5xx Server Errors, not logical 4xx errors like STORY_NOT_FOUND
         if let portkeyError = error as? PortkeyErrorResponse {
-            return portkeyError.errorMessage.contains("Server Error")
+            return portkeyError.error.hasPrefix("HTTP_5")
         }
         
         // Retry on general networking errors (timeouts, dropped connections)

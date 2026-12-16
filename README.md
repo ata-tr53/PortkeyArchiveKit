@@ -48,3 +48,4 @@ Task {
 - `client.fetchStory(id: Int)` - Full story details + HTML chapters.
 - `client.fetchStoryMeta(id: Int)` - Story metadata only.
 - `client.fetchAuthor(id: Int)` - Author details + metadata for all their stories.
+- `client.fetchStoryOembed(id: Int)` - oEmbed link metadata for a story.
