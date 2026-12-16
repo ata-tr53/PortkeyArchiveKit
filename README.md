@@ -1,5 +1,10 @@
 # PortkeyArchiveKit
 
+[![release](https://img.shields.io/github/v/release/ata-tr53/PortkeyArchiveKit)](https://github.com/ata-tr53/AO3Kit/releases)
+[![license](https://img.shields.io/github/license/ata-tr53/PortkeyArchiveKit)](LICENSE)
+[![swift-versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fata-tr53%2FPortkeyArchiveKit%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/ata-tr53/PortkeyArchiveKit)
+[![platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fata-tr53%2FPortkeyArchiveKit%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/ata-tr53/PortkeyArchiveKit)
+
 A lightweight, strongly-typed Swift SDK for the Portkey Archive API. Built with modern Swift 6 concurrency, it includes built-in rate limiting, automatic retries, and safe error handling for undocumented API quirks.
 
 ## Requirements
